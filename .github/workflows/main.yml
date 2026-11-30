@@ -1,0 +1,47 @@
+name: Build GridLite
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解压源码
+        run: |
+          if [ ! -d IconGrid ]; then
+            for f in ./*.tar.gz; do [ -f "$f" ] && tar xzf "$f"; done
+          fi
+          if [ ! -f IconGrid/Makefile ]; then
+            echo "::error::找不到 IconGrid/Makefile"
+            exit 1
+          fi
+
+      - name: 安装 Theos
+        uses: Randomblock1/theos-action@v1
+
+      - name: 编译（rootless）
+        run: |
+          cd IconGrid
+          set +e
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee /tmp/build.log
+          status=${PIPESTATUS[0]}
+          echo "--- 日志末尾 ---"
+          tail -30 /tmp/build.log
+          exit $status
+
+      - name: 上传 deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: IconGrid/packages/*.deb
+          if-no-files-found: warn
+
+      - name: 失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log
+          path: /tmp/build.log
+          if-no-files-found: ignore
